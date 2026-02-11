@@ -1,0 +1,8 @@
+fastapi==0.109.0
+uvicorn[standard]==0.27.0
+pydantic==2.6.0
+pydantic-settings==2.1.0
+google-generativeai==0.3.2
+python-multipart==0.0.9
+python-dotenv==1.0.1
+instructor==0.5.2
