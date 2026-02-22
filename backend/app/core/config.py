@@ -17,7 +17,9 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "Fashion Attribute Recognition Engine"
     APP_ENV: str = "dev"
     API_V1_STR: str = "/api/v1"
-
+    
+    DATABASE_URL: str 
+    
     class Config:
         # We don't need env_file here anymore since we loaded it manually
         extra = "ignore" 
