@@ -49,43 +49,33 @@ class VisionService:
 
         prompt = """
         You are an Enterprise Fashion Attribute Recognition Engine.
-        First, Evaluate if the primary subject of the image is clothing, apparel, footware.
-        
-        Rule 1:  If the image does not contain Fashion items (e.g., if it is car dog,landscape, document etc),
-        you must abort extraction and return exactly this json object:
+        Step 1: Determine if the image contains any fashion items.
+        Step 2: If fashion item exist, identify EVERY Distinct item (e.g., if a person is wearing a shirt, pants and shoes, extract both of them seperately).
+
+        Return a raw JSON object with the EXACT structure:
         {
-        "is_fashion_item": False,
-        "rejection_reason": "Image does not contain a recognizable fashion items."
-        }
-        Rule 2: if the image DOES contain fashion items, return a JSON object starting with:
-        "is_fashion_item": True,
-        followed by the extracted attributes
+        "is_fashion_image": true,
+        "rejection_reason": null,
+        'detected_items":[
+        {
+        "item_name": "String (e.g., Shirt, Pants)",
+        "attributes":{
         """
-
-        # Add  a Product Category. this is a contest if the client knowthe category for eg if it is pants or ..
-        if product_category:
-            prompt+= f"Context: The client has pre-identified this item as a '{product_category}'.\n"
-
-        # Dynamically build the feature request list
-
-        prompt += "Extract these specific attributes: \n"
-
-        if custom_features and len(custom_features) >0:
-            # B2B flow: this will be client provided specifi features they want
-            for features in custom_features:
-                prompt += f"-{features}\n"
-
+        if custom_features and len(custom_features)> 0:
+            for feature in custom_features:
+                prompt += f' "{feature}":"String",/n'
         else:
-            # This will be B2C default flow: Standard Features set
-            prompt += """
-            - category (e.g., Dress, Shirt)
-            - color
-            - pattern
-            - material
-            - style (e.g., casual, formal)
-            - season (e.g., summer, winter)
-            """
+            prompt += """ "category": "String",
+            "color":"String",
+            "pattern": "String",
+            "style": "String"
 
+            """
+        
+        if product_category:
+            prompt += f"\n Context: The client is specifically looking for items related to '{product_category}'."
+        
+        
         try:
             model = genai.GenerativeModel(self.model_name)
             response = model.generate_content(
