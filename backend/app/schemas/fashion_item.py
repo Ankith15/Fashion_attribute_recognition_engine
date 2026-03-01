@@ -6,20 +6,26 @@ class FashionItemBase(BaseModel):
     """
     Shared attributes. used as a base for other schemas
     """
-    category: Optional[str] = Field(None, description = "Generic category e.g., Dress, Shirt", examples = ['Dress'])
-    color: Optional[str] = Field(None, description= "Dominant color", examples=["Red"])
-    pattern: Optional[str] = Field(None, description= "Visual pattern e.g., Solid, Floral", examples=["Solid"])
-    sleave_length: Optional[str] = Field(None, description= "Sleave length e.g., Short, Long", examples=['Sleaveless'])
-    neck_line: Optional[str] = Field(None,description= "Neckline style e.g., V-neck", examples = ["V-neck"])
-    confidence_score: Optional[float] =  Field(None, description= "Confidence score of AI",examples = [0.95])
+    # name of the file
+    filename: str= Field(..., description="name of the uploaded image file")
+    is_clothing : bool = Field(True, description="True if accepted, False if rejected (e.g., a car)")
+    rejection_message: Optional[str] = Field(None, description="Reason for rejection if is_clothing is False")
+
+    # High level DB indexing
+    main_category: Optional[str] = Field(None, description="Top-level routing category", examples = ['Topwear', "Bottonwear"])
+    confidence_score: Optional[float] = Field(None, description="Confidence score of AI", examples=[0.95])
+
+    # all the features of the image
+    features: Optional[Dict[str, Any]] = Field(None,description = "Dynamic JSON payload containing all 15+ AI-extracted attributes")
+
 
 class FashionItemCreate(FashionItemBase):
     """
     Data required to CREATE an item in the database.
     This is what Service layer will pass to our Database layer.
     """
-    filename: str
-    raw_response: Dict[str, Any] = Field(..., description = "The exact raw JSON returned by Gemini")
+    # here everything are inheritted from the FashionItemBase. so no need to write anything
+
 
 class FashionItemResponse(FashionItemBase):
     """
@@ -27,7 +33,7 @@ class FashionItemResponse(FashionItemBase):
     Notice it incluces the DB-generated fields like 'id' and 'upload_date'.
     """
     id: int
-    filename: str
+    created_at: datetime
     upload_date: datetime
 
     # This config tells Pydantic: "It is okay to read data directly from a SQLAlchemy model object"

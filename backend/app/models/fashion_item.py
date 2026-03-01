@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, DateTime
+from sqlalchemy import Column, Integer, String, Float, DateTime,Boolean
 from sqlalchemy.sql import func
 from sqlalchemy.dialects.postgresql import JSONB
 from app.db.base import Base
@@ -11,21 +11,22 @@ class FashionItem(Base):
     __tablename__ = "fashion_items"
     id = Column(Integer,primary_key=True,index=True)
 
-    filename = Column(String, nullable=False)
-    upload_date = Column(DateTime(timezone=True),server_default=func.now())
+    filename = Column(String,index=True, nullable=False)
 
-    # Indexed Columns for Fast Search
-    category = Column(String, index=True)
-    color = Column(String, index=True)
-    pattern = Column(String,index=True)
-    sleave_length = Column(String)
-    neck_line = Column(String)
+    #gatekeeper status
+    is_clothing= Column(Boolean, default=True)
+    rejection_message= Column(String, nullable=True)
+
+
+    # High level indexing
+    # we are storing this outside the JSONB so it makes filtering easy
+    main_category = Column(String,index=True, nullable=True)
+
+    features = Column(JSONB, nullable=True)
+    created_at = Column(DateTime(timezone=True),server_default=func.now())
 
     # Quality Metrics
     confidence_score = Column(Float)
 
-    # Raw Data (Using JSONB for high performance)
-    raw_response = Column(JSONB)
-
     def __repr__(self):
-        return f"<FashionItem id={self.id} category='{self.category}'>"
+        return f"<FashionItem id={self.id} category='{self.main_category}'>"
