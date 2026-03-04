@@ -1,7 +1,7 @@
 from sqlalchemy import Column, Integer, String, Float, DateTime,Boolean
 from sqlalchemy.sql import func
 from sqlalchemy.dialects.postgresql import JSONB
-from app.db.base import Base
+from db.base import Base
 
 class FashionItem(Base):
     """
@@ -12,7 +12,7 @@ class FashionItem(Base):
     id = Column(Integer,primary_key=True,index=True)
 
     filename = Column(String,index=True, nullable=False)
-
+    collection_name = Column(String, index=True, default="default")
     #gatekeeper status
     is_clothing= Column(Boolean, default=True)
     rejection_message= Column(String, nullable=True)
@@ -26,7 +26,7 @@ class FashionItem(Base):
     created_at = Column(DateTime(timezone=True),server_default=func.now())
 
     # Quality Metrics
-    confidence_score = Column(Float)
+    confidence_score = Column(Float,nullable=True)
 
     def __repr__(self):
-        return f"<FashionItem id={self.id} category='{self.main_category}'>"
+        return f"<FashionItem id={self.id} category='{self.collection_name}'>"

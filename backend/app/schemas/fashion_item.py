@@ -8,6 +8,7 @@ class FashionItemBase(BaseModel):
     """
     # name of the file
     filename: str= Field(..., description="name of the uploaded image file")
+    collection_name: str = Field("default",description="Partition data by client or project (e.g., 'nike_summer')")
     is_clothing : bool = Field(True, description="True if accepted, False if rejected (e.g., a car)")
     rejection_message: Optional[str] = Field(None, description="Reason for rejection if is_clothing is False")
 
