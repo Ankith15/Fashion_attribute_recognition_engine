@@ -1,80 +1,81 @@
 import zipfile
 import io
 import logging
+import concurrent.futures
 from PIL import Image
-from typing import Optional
+from typing import Optional, Tuple, Dict, Any
 
 from services.v2.vission_services_groq import vission_service
 from db.session import SessionLocal
 from db import crud
 from schemas.fashion_item import FashionItemCreate
 
-# vission_service = VisionService()
 logger = logging.getLogger(__name__)
 
 class BulkProcessingService:
-    def process_zip_background(self,zip_bytes:bytes,collection_name:str, custom_features_list: Optional[list]=None):
-         """
-         Enterprise Business Logic: unzips the file, processes images via AI, and saves to DB.
-         Runs entirely independent of the HTTP request lifestyle.
-         """
 
-         db = SessionLocal()
+    def _process_single_image(self, filename: str, image_bytes: bytes, custom_features: Optional[list]) -> Tuple[str, Dict[str, Any], Optional[str]]:
+        """STATELESS WORKER: Executes PIL operations and Network I/O. Does not touch the DB."""
+        try:
+            image = Image.open(io.BytesIO(image_bytes))
+            # Keep aspect ratio, reduce size for payload optimization
+            image.thumbnail((1024, 1024)) 
+            
+            result = vission_service.analyze_clothing(image_data=image, custom_features=custom_features)
+            return filename, result, None
+        except Exception as e:
+            return filename, {}, str(e)
 
-         try:
-              with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
-                   file_names = z.namelist()
-                   logger.info(f"Background task started: Found{len(file_names)} files in zip")
+    def process_zip_background(self, zip_bytes: bytes, collection_name: str, custom_features_list: Optional[list] = None):
+        """Orchestrates the thread pool and safely writes results to PostgreSQL."""
+        db = SessionLocal()
+        try:
+            with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
+                valid_files = [f for f in z.namelist() if not f.startswith("__MACOSX/") and not f.startswith(".") and f.lower().endswith(('.png', '.jpg', '.jpeg', '.webp'))]
+                logger.info(f"Starting processing for '{collection_name}': {len(valid_files)} files")
 
-                   for filename in file_names:
-                        if filename.startswith("__MACOSX/") or filename.startswith("."):
-                             continue
-                        if not filename.lower().endswith(('.png', ".jpg", ".jpeg", ".webp")):
-                             continue
-                        logger.info(f"Processing: {filename}")
-
+                # Natural Rate Limiting: Max 5 concurrent calls to Groq
+                with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
+                    future_to_file = {}
+                    for filename in valid_files:
                         with z.open(filename) as img_file:
-                            
-                            image_data = img_file.read()
-                            image = Image.open(io.BytesIO(image_data))
-                            image.thumbnail((1024,1024))
+                            image_bytes = img_file.read()
+                        
+                        future = executor.submit(self._process_single_image, filename, image_bytes, custom_features_list)
+                        future_to_file[future] = filename
 
-                            result = vission_service.analyze_clothing(image,custom_features=custom_features_list)
-                            print("the result is",result.get('features', {}).get('category'))
-                         #    print(result)
-                         #    print(type(result.get("features")))
+                    # Process results as they complete
+                    for future in concurrent.futures.as_completed(future_to_file):
+                        filename, result, error = future.result()
+                        
+                        if error or result.get('is_clothing') is False:
+                            db_item = FashionItemCreate(
+                                filename=filename,
+                                collection_name=collection_name,
+                                is_clothing=False,
+                                rejection_message=error or result.get('message'),
+                                main_category=None,
+                                features=None,
+                                confidence_score=None
+                            )
+                        else:
+                            db_item = FashionItemCreate(
+                                filename=filename,
+                                collection_name=collection_name,
+                                is_clothing=True,
+                                main_category=result.get('category'),
+                                features=result.get("features"),
+                                confidence_score=0.95
+                            )
 
-                            # Package the Pydantic data
+                        # Thread-Safe DB Write on the main thread
+                        crud.create_fashion_item(db=db, item_in=db_item)
+            
+            logger.info(f"Bulk processing completed for '{collection_name}'")
 
-                            if result.get('is_clothing') is False:
-                                  db_item = FashionItemCreate(
-                                       filename = filename,
-                                       collection_name=collection_name,
-                                       is_clothing = False,
-                                       rejection_message= result.get('message'),
-                                       main_category=None,
-                                       features=None,
-                                       confidence_score=None
-                                  )
-
-                            else:
-                                  db_item = FashionItemCreate(
-                                       filename= filename,
-                                       collection_name=collection_name,
-                                       is_clothing=True,
-                                       main_category= result.get('features', {}).get('category'),
-                                       features= result.get("features"),
-                                       confidence_score=0.95
-                                  )
-
-                            crud.create_fashion_item(db=db, item_in=db_item)
-              logger.info(f"Background bulk processing completed for {collection_name}")
-         except Exception as e:
-              logger.error(f" Background task Failed {e}")
-         finally:
-              db.close()
-
+        except Exception as e:
+            logger.error(f"Background task Failed: {e}")
+        finally:
+            db.close()
 
 bulk_service = BulkProcessingService()
-
-
