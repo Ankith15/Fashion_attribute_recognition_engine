@@ -27,6 +27,18 @@ class FashionItem(Base):
 
     # Quality Metrics
     confidence_score = Column(Float,nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     def __repr__(self):
         return f"<FashionItem id={self.id} category='{self.collection_name}'>"
+    
+class ProcessingJob(Base):
+    """Tracking the progress of the bulk Zip folder"""
+
+    __tablename__ = "processing_jobs"
+    id = Column(Integer, primary_key=True,index=True)
+    collection_name = Column(String)
+    total_images = Column(Integer,default=0)
+    processed_images = Column(Integer,default=0)
+    status = Column(String, default="pending") 
+    created_at = Column(DateTime(timezone=True), server_default=func.now())

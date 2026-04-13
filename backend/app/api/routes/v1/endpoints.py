@@ -25,7 +25,7 @@ async def analyze_image(
     db: Session = Depends(get_db)
 ):
     if file.content_type not in ['image/jpeg',"image/png",'image/webp']:
-        raise HTTPException(status_code=400,details = 'Invalid file type.')
+        raise HTTPException(status_code=400,detail = 'Invalid file type.')
     try:
         contents = await file.read()
         image = Image.open(io.BytesIO(contents))
@@ -34,6 +34,8 @@ async def analyze_image(
         features_list = None
         if custom_features_input:
             features_list = [f.strip() for f in custom_features_input.split(',')]
+            
+        print(features_list)
         logger.info(f"Analyzing image: {file.filename}")
         result = vission_service.analyze_clothing(image_data = image, custom_features = features_list)
 
@@ -55,7 +57,7 @@ async def analyze_image(
         success_item = FashionItemCreate(
             filename= file.filename,
             is_clothing=True,
-            main_category = result.get("features", {}).get("category"),
+            main_category = result.get("category"),
             features=result.get('features'),
             confidence_score= 0.95
         )
@@ -70,6 +72,6 @@ async def analyze_image(
         }
     except Exception as e:
         logger.error(f"API Error: {str(e)}")
-        raise HTTPException(status_code=500, details=str(e))
+        raise HTTPException(status_code=500, detail=str(e))
     
 

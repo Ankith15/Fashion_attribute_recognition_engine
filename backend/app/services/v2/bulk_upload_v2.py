@@ -9,6 +9,7 @@ from services.v2.vission_services_groq import vission_service
 from db.session import SessionLocal
 from db import crud
 from schemas.fashion_item import FashionItemCreate
+from models.fashion_item import ProcessingJob
 
 logger = logging.getLogger(__name__)
 
@@ -18,23 +19,24 @@ class BulkProcessingService:
         """STATELESS WORKER: Executes PIL operations and Network I/O. Does not touch the DB."""
         try:
             image = Image.open(io.BytesIO(image_bytes))
-            # Keep aspect ratio, reduce size for payload optimization
             image.thumbnail((1024, 1024)) 
-            
             result = vission_service.analyze_clothing(image_data=image, custom_features=custom_features)
             return filename, result, None
         except Exception as e:
             return filename, {}, str(e)
 
-    def process_zip_background(self, zip_bytes: bytes, collection_name: str, custom_features_list: Optional[list] = None):
-        """Orchestrates the thread pool and safely writes results to PostgreSQL."""
+    def process_zip_background(self, zip_bytes: bytes, collection_name: str, custom_features_list: Optional[list], job_id: int):
+        """Orchestrates the thread pool and updates progress in PostgreSQL."""
         db = SessionLocal()
         try:
+            # 1. Mark Job as Processing
+            db.query(ProcessingJob).filter(ProcessingJob.id == job_id).update({"status": "processing"})
+            db.commit()
+
             with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
                 valid_files = [f for f in z.namelist() if not f.startswith("__MACOSX/") and not f.startswith(".") and f.lower().endswith(('.png', '.jpg', '.jpeg', '.webp'))]
-                logger.info(f"Starting processing for '{collection_name}': {len(valid_files)} files")
+                logger.info(f"Starting processing for '{collection_name}' (Job ID: {job_id}): {len(valid_files)} files")
 
-                # Natural Rate Limiting: Max 5 concurrent calls to Groq
                 with concurrent.futures.ThreadPoolExecutor(max_workers=5) as executor:
                     future_to_file = {}
                     for filename in valid_files:
@@ -68,13 +70,23 @@ class BulkProcessingService:
                                 confidence_score=0.95
                             )
 
-                        # Thread-Safe DB Write on the main thread
                         crud.create_fashion_item(db=db, item_in=db_item)
+                        
+                        # 2. Increment Progress in Database
+                        db.query(ProcessingJob).filter(ProcessingJob.id == job_id).update(
+                            {"processed_images": ProcessingJob.processed_images + 1}
+                        )
+                        db.commit()
             
+            # 3. Mark Job as Completed
+            db.query(ProcessingJob).filter(ProcessingJob.id == job_id).update({"status": "completed"})
+            db.commit()
             logger.info(f"Bulk processing completed for '{collection_name}'")
 
         except Exception as e:
             logger.error(f"Background task Failed: {e}")
+            db.query(ProcessingJob).filter(ProcessingJob.id == job_id).update({"status": "failed"})
+            db.commit()
         finally:
             db.close()
 

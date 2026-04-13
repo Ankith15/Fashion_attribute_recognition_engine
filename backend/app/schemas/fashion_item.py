@@ -18,7 +18,7 @@ class FashionItemBase(BaseModel):
 
     # all the features of the image
     features: Optional[Dict[str, Any]] = Field(None,description = "Dynamic JSON payload containing all 15+ AI-extracted attributes")
-
+    
 
 class FashionItemCreate(FashionItemBase):
     """
@@ -40,4 +40,11 @@ class FashionItemResponse(FashionItemBase):
     # This config tells Pydantic: "It is okay to read data directly from a SQLAlchemy model object"
     # It automatically translates the SQL row into a clean JSON response.
     model_config = ConfigDict(from_attributes=True)
-    
+
+class JobStatusResponse(BaseModel):
+    job_id: int
+    collection_name: str
+    status: str
+    progress_percentage: float
+    processed_count: int
+    total_count: int
